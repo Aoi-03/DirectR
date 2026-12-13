@@ -207,7 +207,7 @@ function VisualPanel({ tension, svgMarkup, anchorCount, turnaroundPrompt }: { te
         <div className="story-frames">
           {defaultScenes.map((s, i) => (
             <button className="story-frame" key={s}>
-              <img src="/lyra-neon.png" alt="" style={{objectPosition: `${30 + i * 30}% center`, filter: `hue-rotate(${i * 12}deg)`}} />
+              <div className="w-full h-full bg-gradient-to-br from-cyan-950/60 to-slate-900/80" />
               <span>0{i + 1}</span>
               <small>{s}</small>
             </button>
@@ -285,7 +285,9 @@ function CreatorPanel() {
         <div className="reel-area">
           <div className="subsection-title">VERTICAL REEL <span>9:16 PREVIEW</span></div>
           <div className="phone">
-            <img src="/lyra-neon.png" alt="Vertical reel preview featuring Lyra in Neo-Aethel" />
+            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-cyan-950/50 text-xs text-slate-400">
+              {backendScenes[scene]?.title || 'No preview available'}
+            </div>
             <div className="phone-shade" />
             <div className="reel-top"><span>DIRECTR ORIGINAL</span><MoreHorizontal size={15} /></div>
             <div className="viral-hook">THE MOMENT<br />EVERYTHING<br /><b>CHANGED</b></div>
@@ -455,7 +457,7 @@ function CreativeHome({ onOpenStudio, prompt, setPrompt, onRunBrief }: { onOpenS
         <button className="home-nav" onClick={onOpenStudio}><FolderOpen size={15} /> Projects <span>03</span></button>
         <div className="home-side-label recent-label">ACTIVE PRODUCTIONS <button aria-label="Search projects"><Search size={12} /></button></div>
         <button className="recent-project active-project" onClick={onOpenStudio}>
-          <span className="project-thumb"><img src="/lyra-neon.png" alt="" /></span>
+          <span className="project-thumb bg-gradient-to-br from-cyan-900/60 to-slate-900" />
           <span><strong>Chronicles of Neo-Aethel</strong><small>Active · 3 scenes</small></span>
           <i />
         </button>
@@ -542,7 +544,9 @@ function CreativeHome({ onOpenStudio, prompt, setPrompt, onRunBrief }: { onOpenS
           <div className="home-project-grid">
             <button className="home-project-card featured-project" onClick={onOpenStudio}>
               <div className="home-project-art">
-                <img src="/lyra-neon.png" alt="Lyra Vance concept art" />
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800 text-xs text-slate-400">
+                  {turnaroundPrompt || 'Generate visuals to preview'}
+                </div>
                 <span className="project-live"><i /> MODULE 1 & 2 READY</span>
                 <span className="project-open"><Play size={13} fill="currentColor" /></span>
               </div>
@@ -595,129 +599,114 @@ export default function DirectRStudio() {
   const [npcLoading, setNpcLoading] = useState(false)
 
   // Project brief input state
-  const [prompt, setPrompt] = useState('In a submerged neon metropolis, a lone archivist and a rogue pilot uncover a sentient AI code that alters physical architecture.')
-  const [projectTitle, setProjectTitle] = useState('Chronicles of Neo-Aethel')
-  const [projectGenre, setProjectGenre] = useState('Cyberpunk Sci-Fi Fantasy')
+  const [prompt, setPrompt] = useState('')
+  const [projectTitle, setProjectTitle] = useState('')
+  const [projectGenre, setProjectGenre] = useState('')
 
   // Real backend live data state
   const [backendConnected, setBackendConnected] = useState(false)
   const [backendScenes, setBackendScenes] = useState<any[]>([])
   const [activeStems, setActiveStems] = useState<string[]>([])
-  const [liveBpm, setLiveBpm] = useState<number>(126)
+  const [liveBpm, setLiveBpm] = useState<number>(0)
   const [foleyList, setFoleyList] = useState<any[]>([])
   const [generatedNpc, setGeneratedNpc] = useState<any>(null)
 
   // Module 2 Visual states
   const [svgMarkup, setSvgMarkup] = useState<string>('')
-  const [anchorCount, setAnchorCount] = useState<number>(16)
+  const [anchorCount, setAnchorCount] = useState<number>(0)
   const [turnaroundPrompt, setTurnaroundPrompt] = useState<string>('')
 
-  // Initial check & data fetch from Python backend API
+  // Initial check & data fetch from cineflova-backend-main API
   useEffect(() => {
     async function checkBackend() {
       try {
-        const res = await fetch('/api/status')
+        const res = await fetch('/api/v1/providers')
         if (res.ok) {
-          const data = await res.json()
           setBackendConnected(true)
-          fetchNarrative()
-          fetchVisuals()
         }
       } catch (err) {
-        console.log('DirectR Backend API offline, running in preview mode.')
+        console.log('Backend API offline.')
       }
     }
     checkBackend()
   }, [])
 
-  // Sync tension to Audio Backend
+  // Sync tension to local BPM
   useEffect(() => {
     setScene(tension > .78 ? 2 : tension > .4 ? 1 : 0)
-
-    async function syncAudio() {
-      try {
-        const res = await fetch('/api/audio/arrange', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tension })
-        })
-        if (res.ok) {
-          const data = await res.json()
-          setActiveStems(data.active_stems || [])
-          setLiveBpm(data.bpm || Math.round(65 + tension * 85))
-          if (data.foley_cues) setFoleyList(data.foley_cues)
-        }
-      } catch (e) {
-        setLiveBpm(Math.round(65 + tension * 85))
-      }
-    }
-    syncAudio()
+    setLiveBpm(Math.round(65 + tension * 85))
   }, [tension])
 
   async function fetchNarrative(customBrief?: any) {
+    const subject = customBrief?.logline || customBrief?.title || prompt || projectTitle
+    if (!subject.trim()) return
     try {
-      const res = await fetch('/api/narrative/generate', {
+      const res = await fetch('/api/v1/scripts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: customBrief?.title || projectTitle,
-          genre: customBrief?.genre || projectGenre,
-          logline: customBrief?.logline || prompt,
+          video_subject: subject,
+          video_language: 'en-US',
+          paragraph_number: 1,
         })
       })
       if (res.ok) {
-        const data = await res.json()
-        if (data.scenes && data.scenes.length > 0) {
-          setBackendScenes(data.scenes)
+        const json = await res.json()
+        const scriptText = json?.data?.video_script
+        if (scriptText) {
+          setBackendScenes([{ title: projectTitle || 'Generated Script', dialogue: scriptText }])
         }
       }
     } catch (e) {
-      console.log('Could not fetch narrative from backend, using defaults.')
+      console.log('Could not fetch narrative from backend.')
     }
   }
 
   async function fetchVisuals(sceneNum?: number) {
+    const subject = projectTitle || prompt
+    if (!subject.trim()) return
     try {
-      const res = await fetch('/api/visual/generate', {
+      const res = await fetch('/api/v1/terms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: `${projectTitle}: Scene ${sceneNum || scene + 1}`,
-          scene_number: sceneNum || scene + 1,
-          character_name: 'Lyra Vance',
-          character_archetype: 'Sub-surface Archivist',
+          video_subject: subject,
+          video_script: backendScenes[0]?.dialogue || subject,
+          amount: 5,
         })
       })
       if (res.ok) {
-        const data = await res.json()
-        setSvgMarkup(data.svg_markup || '')
-        setAnchorCount(data.anchor_nodes_count || 16)
-        if (data.turnaround?.prompt) {
-          setTurnaroundPrompt(data.turnaround.prompt)
+        const json = await res.json()
+        const terms: string[] = json?.data?.video_terms || []
+        if (terms.length > 0) {
+          setTurnaroundPrompt(terms.join(', '))
+          setAnchorCount(terms.length)
         }
       }
     } catch (e) {
-      console.log('Could not fetch visual assets from backend.')
+      console.log('Could not fetch visual terms from backend.')
     }
   }
 
   async function handleGenerateNpc() {
+    const subject = projectTitle || prompt
+    if (!subject.trim()) return
     setNpcLoading(true)
     setNpcModal(true)
     try {
-      const res = await fetch('/api/narrative/npc', {
+      const res = await fetch('/api/v1/social-metadata', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: 'Iona "Switch" Marrow',
-          relationship: 'Reluctant Informant / Memory Broker',
-          setting: 'District 9 Lower Slums',
-          use_llm: true
+          video_subject: subject,
+          video_script: backendScenes[0]?.dialogue || subject,
+          language: 'en-US',
+          platform: 'tiktok',
         })
       })
       if (res.ok) {
-        const data = await res.json()
-        setGeneratedNpc(data.npc)
+        const json = await res.json()
+        setGeneratedNpc(json?.data || null)
       } else {
         setGeneratedNpc(null)
       }
